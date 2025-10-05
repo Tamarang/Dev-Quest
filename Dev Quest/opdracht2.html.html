@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<title>The Speed of Thought – Dev Quest</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background-color: #111;
+  color: #eee;
+  text-align: center;
+  padding: 50px;
+}
+h1 { margin-bottom: 10px; }
+p { margin: 10px 0; }
+button {
+  margin: 5px;
+  padding: 10px 20px;
+  font-size: 16px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#timer {
+  margin-top: 20px;
+  font-size: 20px;
+  color: #ff5555;
+}
+#flag-container {
+  margin-top: 50px;
+  height: 300px;
+  position: relative;
+}
+
+/* Vlaggen */
+.flag {
+  border: 4px solid #000;
+  position: relative;
+  display: none;
+  transform-origin: top left;
+}
+
+/* Rode vlag */
+.red-flag {
+  width: 180px;
+  height: 120px;
+  background: linear-gradient(to right, #ff0000 50%, #cc0000 50%);
+}
+
+/* Finish vlag */
+.finish-flag {
+  width: 200px;
+  height: 140px;
+  background: repeating-linear-gradient(
+    45deg,
+    black 0 15px,
+    white 15px 30px
+  );
+}
+
+/* Vlaggenstok */
+.red-flag::before,
+.finish-flag::before {
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: -10px;
+  width: 10px;
+  height: 160px;
+  background: #654321;
+}
+
+/* Animaties */
+@keyframes swing-bounce {
+  0%   { transform: rotate(-25deg) scaleY(0.95); }
+  15%  { transform: rotate(20deg) scaleY(1.05); }
+  30%  { transform: rotate(-15deg) scaleY(0.97); }
+  45%  { transform: rotate(15deg) scaleY(1.03); }
+  60%  { transform: rotate(-10deg) scaleY(0.98); }
+  75%  { transform: rotate(10deg) scaleY(1.02); }
+  100% { transform: rotate(0deg) scaleY(1); }
+}
+
+@keyframes flip-in {
+  0% { transform: rotateX(180deg); opacity: 0; }
+  100% { transform: rotateX(0deg); opacity: 1; }
+}
+
+@keyframes shake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-5px) rotate(-5deg); }
+  50% { transform: translateX(5px) rotate(5deg); }
+  75% { transform: translateX(-5px) rotate(-5deg); }
+  100% { transform: translateX(0); }
+}
+
+/* Stervorm bij crash */
+.crash-star {
+  width: 180px;
+  height: 180px;
+  clip-path: polygon(
+    50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%,
+    50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%
+  );
+  background-color: red;
+  color: white;
+  font-weight: bold;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 36px;
+  margin: 30px auto;
+}
+
+.swing { display: block; animation: swing-bounce 1.5s forwards; }
+.flip { display: block; animation: flip-in 1s forwards; animation-delay: 1s; }
+
+#hint-text { margin-top: 20px; font-size: 20px; color: #00ff7f; display: none; }
+#crash-overlay {
+  position: fixed;
+  top:0; left:0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(255,0,0,0.3);
+  display: none;
+  z-index: 1000;
+}
+</style>
+</head>
+<body>
+
+<h1>The Speed of Thought 🧠🏎️</h1>
+<p>Elke seconde verdubbel je je snelheid. Na 10 seconden stop je.</p>
+<p>Wat was je startsnelheid als je eindigde op 1024 km/u?</p>
+
+<div id="buttons">
+  <button onclick="checkAnswer(this, true)">1 km/u</button>
+  <button onclick="checkAnswer(this, false)">2 km/u</button>
+  <button onclick="checkAnswer(this, false)">4 km/u</button>
+  <button onclick="checkAnswer(this, false)">8 km/u</button>
+  <button onclick="checkAnswer(this, false)">16 km/u</button>
+  <button onclick="checkAnswer(this, false)">32 km/u</button>
+  <button onclick="checkAnswer(this, false)">64 km/u</button>
+  <button onclick="checkAnswer(this, false)">128 km/u</button>
+  <button onclick="checkAnswer(this, false)">256 km/u</button>
+  <button onclick="checkAnswer(this, false)">512 km/u</button>
+</div>
+
+<p id="timer"></p>
+
+<div id="flag-container">
+  <div id="finish-flag" class="flag finish-flag"></div>
+  <div id="crash-flag" class="flag red-flag"></div>
+</div>
+
+<div id="hint-text">
+  🏁 Mooi! Je schakelt soepel tussen snelheid en verstand.<br>
+  Hint 2: Als racen een koninkrijk was, zou dit je kroon zijn.
+</div>
+
+<div id="crash-overlay"></div>
+
+<script>
+// Audio setup via browser
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playCrashSound() {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.frequency.exponentialRampToValueAtTime(20, audioCtx.currentTime + 0.5);
+  osc.stop(audioCtx.currentTime + 0.5);
+}
+
+function playFinishSound() {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 1.5);
+  osc.stop(audioCtx.currentTime + 1.5);
+}
+
+let locked = false;
+let delay = 30; // start 30 seconden
+let timerElement = document.getElementById("timer");
+let hintElement = document.getElementById("hint-text");
+let finishFlag = document.getElementById("finish-flag");
+let crashFlag = document.getElementById("crash-flag");
+let crashOverlay = document.getElementById("crash-overlay");
+
+function checkAnswer(button, correct) {
+  if (locked) return;
+
+  if (correct) {
+    playFinishSound();
+    finishFlag.style.display = 'block';
+    finishFlag.classList.add('swing');
+    hintElement.style.display = 'block';
+    hintElement.classList.add('flip');
+  } else {
+    playCrashSound();
+    handleWrongButton(button);
+  }
+}
+
+function handleWrongButton(button) {
+  locked = true;
+  button.style.animation = "shake 0.5s";
+
+  setTimeout(() => {
+    let star = document.createElement("div");
+    star.className = "crash-star";
+    star.textContent = "Crash!";
+    button.replaceWith(star);
+
+    crashOverlay.style.display = 'block';
+    crashFlag.style.display = 'block';
+    crashFlag.classList.add('swing');
+
+    startTimer(delay);
+    delay = Math.min(delay*2, 120); // max 2 minuten
+  }, 500);
+}
+
+function disableButtons(state) {
+  document.querySelectorAll("button").forEach(btn => btn.disabled = state);
+}
+
+function startTimer(seconds) {
+  disableButtons(true);
+  let remaining = seconds;
+  timerElement.textContent = `🚩 Red Flag! Wachten: ${remaining}s`;
+  let interval = setInterval(() => {
+    remaining--;
+    timerElement.textContent = `🚩 Red Flag! Wachten: ${remaining}s`;
+    if (remaining <= 0) {
+      clearInterval(interval);
+      timerElement.textContent = "";
+      crashFlag.style.display = 'none';
+      crashOverlay.style.display = 'none';
+      // Knoppen herstellen
+      let btnContainer = document.getElementById("buttons");
+      btnContainer.innerHTML = `
+        <button onclick="checkAnswer(this, true)">1 km/u</button>
+        <button onclick="checkAnswer(this, false)">2 km/u</button>
+        <button onclick="checkAnswer(this, false)">4 km/u</button>
+        <button onclick="checkAnswer(this, false)">8 km/u</button>
+        <button onclick="checkAnswer(this, false)">16 km/u</button>
+        <button onclick="checkAnswer(this, false)">32 km/u</button>
+        <button onclick="checkAnswer(this, false)">64 km/u</button>
+        <button onclick="checkAnswer(this, false)">128 km/u</button>
+        <button onclick="checkAnswer(this, false)">256 km/u</button>
+        <button onclick="checkAnswer(this, false)">512 km/u</button>
+      `;
+      disableButtons(false);
+      locked = false;
+    }
+  }, 1000);
+}
+</script>
+
+</body>
+</html>
